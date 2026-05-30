@@ -21,10 +21,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
               <Link href="/dashboard" className="text-sm text-gray-600 hover:text-gray-900 transition-colors" aria-label="Ir al dashboard">
                 Dashboard
               </Link>
-              <Link href="/dashboard/jobs/new" className="text-sm text-gray-600 hover:text-gray-900 transition-colors" aria-label="Crear nueva vacante">
+              <Link href="/jobs/new" className="text-sm text-gray-600 hover:text-gray-900 transition-colors" aria-label="Crear nueva vacante">
                 Vacantes
               </Link>
-              <Link href="/dashboard/profile" className="text-sm text-gray-600 hover:text-gray-900 transition-colors" aria-label="Ir al perfil">
+              <Link href="/profile" className="text-sm text-gray-600 hover:text-gray-900 transition-colors" aria-label="Ir al perfil">
                 Perfil
               </Link>
             </nav>

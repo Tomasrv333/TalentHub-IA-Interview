@@ -24,8 +24,14 @@ export async function middleware(request: NextRequest) {
   // Refresh session if expired — required for Server Components
   const { data: { user } } = await supabase.auth.getUser()
 
-  // AC01.3: Block /dashboard routes if not authenticated
-  if (!user && request.nextUrl.pathname.startsWith('/dashboard')) {
+  const { pathname } = request.nextUrl
+  const isProtected =
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/profile') ||
+    pathname.startsWith('/jobs')
+
+  // AC01.3: Block protected routes if not authenticated
+  if (!user && isProtected) {
     const loginUrl = request.nextUrl.clone()
     loginUrl.pathname = '/login'
     return NextResponse.redirect(loginUrl)
@@ -35,5 +41,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/dashboard/:path*'],
+  matcher: ['/dashboard/:path*', '/profile/:path*', '/profile', '/jobs/:path*'],
 }
