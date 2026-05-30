@@ -12,12 +12,15 @@ interface CreateJobData {
 
 export async function createJob(data: CreateJobData): Promise<void> {
   const supabase = await createClient()
-  const {
-    data: { session },
-  } = await supabase.auth.getSession()
 
+  // getUser() valida el token contra Supabase (no solo lee cookies)
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error('No hay sesión activa.')
+
+  // getSession() para obtener el access_token que enviamos al backend Python
+  const { data: { session } } = await supabase.auth.getSession()
   const token = session?.access_token
-  if (!token) throw new Error('No hay sesión activa.')
+  if (!token) throw new Error('Token no disponible.')
 
   const apiUrl = process.env.API_URL ?? 'http://localhost:8000'
   const res = await fetch(`${apiUrl}/api/v1/jobs`, {
