@@ -15,6 +15,16 @@ class CreateJobRequest(BaseModel):
     language: str = "es"
 
 
+class UpdateJobRequest(BaseModel):
+    title: str
+    description: str
+    tech_stack: str
+
+
+class ChangeStatusRequest(BaseModel):
+    status: str  # "active" | "closed" | "archived"
+
+
 class JobResponse(BaseModel):
     id: UUID
     recruiter_id: UUID

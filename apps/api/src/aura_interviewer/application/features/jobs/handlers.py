@@ -1,7 +1,10 @@
 """
-Jobs Use-Case
+Jobs Use-Cases
 01. CreateJobHandler. Validates required fields and persists a new JobPosting.
-    Validation is intentionally in the handler (business rule), not in the router.
+02. GetJobsHandler. Returns all JobPostings for a recruiter, newest first.
+03. GetJobHandler. Returns a single JobPosting by ID, enforcing ownership.
+04. UpdateJobHandler. Updates title/description/stack; rejects closed vacantes.
+05. ChangeJobStatusHandler. Transitions status (active ↔ closed/archived).
 """
 
 from __future__ import annotations
@@ -11,9 +14,17 @@ from uuid import UUID, uuid4
 
 import structlog
 
-from aura_interviewer.application.features.jobs.dtos import CreateJobRequest, JobResponse
+from aura_interviewer.application.features.jobs.dtos import (
+    CreateJobRequest,
+    JobResponse,
+    UpdateJobRequest,
+)
 from aura_interviewer.core.entities.models import InterviewLanguage, JobPosting, JobStatus
-from aura_interviewer.core.exceptions import ValidationException
+from aura_interviewer.core.exceptions import (
+    ForbiddenException,
+    NotFoundException,
+    ValidationException,
+)
 from aura_interviewer.core.interfaces.repositories.base import IJobPostingRepository
 
 logger = structlog.get_logger(__name__)
@@ -32,8 +43,11 @@ class CreateJobHandler:
             raise ValidationException("El stack tecnológico es obligatorio.")
 
         now = datetime.now(timezone.utc)
-        language = InterviewLanguage(req.language) if req.language in InterviewLanguage._value2member_map_ else InterviewLanguage.SPANISH
-
+        language = (
+            InterviewLanguage(req.language)
+            if req.language in InterviewLanguage._value2member_map_
+            else InterviewLanguage.SPANISH
+        )
         job = JobPosting(
             id=uuid4(),
             recruiter_id=recruiter_id,
@@ -46,15 +60,103 @@ class CreateJobHandler:
             updated_at=now,
         )
         saved = await self._repo.create(job)
-
         logger.info("job.created", job_id=str(saved.id), recruiter_id=str(recruiter_id))
-        return JobResponse(
-            id=saved.id,
-            recruiter_id=saved.recruiter_id,
-            title=saved.title,
-            description=saved.description,
-            tech_stack=saved.tech_stack,
-            language=saved.language,
-            status=saved.status,
-            created_at=saved.created_at,
+        return _to_response(saved)
+
+
+class GetJobsHandler:
+    def __init__(self, repo: IJobPostingRepository) -> None:
+        self._repo = repo
+
+    async def execute(self, recruiter_id: UUID) -> list[JobResponse]:
+        jobs = await self._repo.get_by_recruiter(recruiter_id)
+        return [_to_response(j) for j in jobs]
+
+
+class GetJobHandler:
+    def __init__(self, repo: IJobPostingRepository) -> None:
+        self._repo = repo
+
+    async def execute(self, recruiter_id: UUID, job_id: UUID) -> JobResponse:
+        job = await self._repo.get_by_id(job_id)
+        if not job:
+            raise NotFoundException(f"Vacante {job_id} no encontrada.")
+        if job.recruiter_id != recruiter_id:
+            raise ForbiddenException("No tienes acceso a esta vacante.")
+        return _to_response(job)
+
+
+class UpdateJobHandler:
+    def __init__(self, repo: IJobPostingRepository) -> None:
+        self._repo = repo
+
+    async def execute(self, recruiter_id: UUID, job_id: UUID, req: UpdateJobRequest) -> JobResponse:
+        job = await self._repo.get_by_id(job_id)
+        if not job:
+            raise NotFoundException(f"Vacante {job_id} no encontrada.")
+        if job.recruiter_id != recruiter_id:
+            raise ForbiddenException("No tienes acceso a esta vacante.")
+        if job.status == JobStatus.CLOSED:
+            raise ValidationException("No se puede editar una vacante cerrada.")
+
+        if not req.title.strip():
+            raise ValidationException("El título es obligatorio.")
+        if not req.description.strip():
+            raise ValidationException("La descripción es obligatoria.")
+        if not req.tech_stack.strip():
+            raise ValidationException("El stack tecnológico es obligatorio.")
+
+        updated = JobPosting(
+            id=job.id,
+            recruiter_id=job.recruiter_id,
+            title=req.title.strip(),
+            description=req.description.strip(),
+            tech_stack=req.tech_stack.strip(),
+            language=job.language,
+            status=job.status,
+            created_at=job.created_at,
+            updated_at=datetime.now(timezone.utc),
         )
+        saved = await self._repo.update(updated)
+        logger.info("job.updated", job_id=str(job_id))
+        return _to_response(saved)
+
+
+class ChangeJobStatusHandler:
+    def __init__(self, repo: IJobPostingRepository) -> None:
+        self._repo = repo
+
+    async def execute(self, recruiter_id: UUID, job_id: UUID, new_status: JobStatus) -> JobResponse:
+        job = await self._repo.get_by_id(job_id)
+        if not job:
+            raise NotFoundException(f"Vacante {job_id} no encontrada.")
+        if job.recruiter_id != recruiter_id:
+            raise ForbiddenException("No tienes acceso a esta vacante.")
+
+        updated = JobPosting(
+            id=job.id,
+            recruiter_id=job.recruiter_id,
+            title=job.title,
+            description=job.description,
+            tech_stack=job.tech_stack,
+            language=job.language,
+            status=new_status,
+            created_at=job.created_at,
+            updated_at=datetime.now(timezone.utc),
+        )
+        saved = await self._repo.update(updated)
+        logger.info("job.status_changed", job_id=str(job_id), status=new_status)
+        return _to_response(saved)
+
+
+def _to_response(job: JobPosting) -> JobResponse:
+    return JobResponse(
+        id=job.id,
+        recruiter_id=job.recruiter_id,
+        title=job.title,
+        description=job.description,
+        tech_stack=job.tech_stack,
+        language=job.language,
+        status=job.status,
+        created_at=job.created_at,
+    )
