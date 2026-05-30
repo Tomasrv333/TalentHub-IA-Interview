@@ -32,14 +32,15 @@ class Settings(BaseSettings):
 
     # App
     environment: str = "development"
-    allowed_origins: list[str] = ["http://localhost:3000"]
+    # str | list[str] evita que pydantic-settings intente json.loads() antes del validator
+    allowed_origins: str | list[str] = "http://localhost:3000"
     log_level: str = "INFO"
 
     @field_validator("allowed_origins", mode="before")
     @classmethod
     def parse_allowed_origins(cls, v: object) -> list[str]:
-        """Acepta tanto JSON como string simple o coma-separados.
-        Ej. válidos: http://localhost:3000  |  ["http://a","http://b"]  |  http://a,http://b
+        """Acepta string simple, coma-separado o JSON array.
+        Ej.: http://localhost:3000  |  http://a,http://b  |  ["http://a","http://b"]
         """
         if isinstance(v, list):
             return v
