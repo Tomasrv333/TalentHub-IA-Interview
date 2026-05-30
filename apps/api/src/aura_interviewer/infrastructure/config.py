@@ -1,8 +1,9 @@
 """App settings — loaded from environment variables / .env file via pydantic-settings."""
 
+import json
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +34,21 @@ class Settings(BaseSettings):
     environment: str = "development"
     allowed_origins: list[str] = ["http://localhost:3000"]
     log_level: str = "INFO"
+
+    @field_validator("allowed_origins", mode="before")
+    @classmethod
+    def parse_allowed_origins(cls, v: object) -> list[str]:
+        """Acepta tanto JSON como string simple o coma-separados.
+        Ej. válidos: http://localhost:3000  |  ["http://a","http://b"]  |  http://a,http://b
+        """
+        if isinstance(v, list):
+            return v
+        if isinstance(v, str):
+            stripped = v.strip()
+            if stripped.startswith("["):
+                return json.loads(stripped)
+            return [o.strip() for o in stripped.split(",") if o.strip()]
+        return v  # type: ignore[return-value]
 
     @property
     def is_production(self) -> bool:
