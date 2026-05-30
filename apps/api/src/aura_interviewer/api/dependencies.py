@@ -20,6 +20,7 @@ from aura_interviewer.infrastructure.external_services.ollama.ollama_service imp
 from aura_interviewer.infrastructure.external_services.storage.supabase_storage import SupabaseStorageService
 from aura_interviewer.infrastructure.external_services.whisper.whisper_service import WhisperTranscriptionService
 from aura_interviewer.infrastructure.persistence.repositories.supabase_recruiter_repository import SupabaseRecruiterRepository
+from aura_interviewer.infrastructure.persistence.repositories.supabase_job_repository import SupabaseJobPostingRepository
 
 logger = structlog.get_logger(__name__)
 _bearer = HTTPBearer()
@@ -65,3 +66,9 @@ async def get_recruiter_repository(
     client: Annotated[AsyncClient, Depends(get_supabase_client)],
 ) -> SupabaseRecruiterRepository:
     return SupabaseRecruiterRepository(client)
+
+
+async def get_job_repository(
+    client: Annotated[AsyncClient, Depends(get_supabase_client)],
+) -> SupabaseJobPostingRepository:
+    return SupabaseJobPostingRepository(client)

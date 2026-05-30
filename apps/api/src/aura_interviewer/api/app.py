@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from aura_interviewer.api.middleware.exception_handler import ExceptionMiddleware
-from aura_interviewer.api.routers import health, profile
+from aura_interviewer.api.routers import health, jobs, profile
 from aura_interviewer.infrastructure.config import get_settings
 
 logger = structlog.get_logger(__name__)
@@ -40,6 +40,7 @@ def create_app() -> FastAPI:
     # Routers
     app.include_router(health.router)
     app.include_router(profile.router, prefix="/api/v1")
+    app.include_router(jobs.router, prefix="/api/v1")
 
     logger.info("app.ready", environment=settings.environment)
     return app
