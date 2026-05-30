@@ -5,13 +5,11 @@ The frontend handles login via Supabase Auth; this API validates the resulting J
 
 from __future__ import annotations
 
-from functools import lru_cache
 from typing import Annotated
 
 import structlog
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
 from supabase import AsyncClient, acreate_client
 
 from aura_interviewer.core.exceptions import UnauthorizedException
@@ -32,18 +30,20 @@ async def get_supabase_client(settings: Annotated[Settings, Depends(get_settings
 
 async def get_current_user(
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(_bearer)],
-    settings: Annotated[Settings, Depends(get_settings)],
+    client: Annotated[AsyncClient, Depends(get_supabase_client)],
 ) -> dict:
-    """Validate Supabase JWT and return the decoded claims (sub = user UUID)."""
+    """Valida el JWT llamando a Supabase Auth (funciona con HS256, RS256, etc.)
+    y retorna {sub: uuid, email: str}.
+    """
     try:
-        payload = jwt.decode(
-            credentials.credentials,
-            settings.supabase_jwt_secret,
-            algorithms=["HS256"],
-            audience="authenticated",
-        )
-        return payload
-    except JWTError as exc:
+        response = await client.auth.get_user(credentials.credentials)
+        user = response.user
+        if not user:
+            raise UnauthorizedException("Token inválido o expirado.")
+        return {"sub": str(user.id), "email": user.email or ""}
+    except UnauthorizedException:
+        raise
+    except Exception as exc:
         logger.warning("auth.jwt_invalid", error=str(exc))
         raise UnauthorizedException("Token inválido o expirado.")
 

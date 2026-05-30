@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     supabase_url: str = Field(..., description="Supabase project URL")
     supabase_service_role_key: str = Field(..., description="Service role key for backend ops")
     supabase_anon_key: str = Field(..., description="Anon/public key")
-    supabase_jwt_secret: str = Field(..., description="JWT secret to validate frontend tokens")
+    supabase_jwt_secret: str = Field(default="", description="Obsoleto — la validación ahora usa supabase.auth.get_user()")
 
     # Ollama
     ollama_endpoint: str = "http://localhost:11434"
