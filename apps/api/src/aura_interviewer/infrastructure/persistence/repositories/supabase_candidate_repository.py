@@ -36,7 +36,7 @@ class SupabaseCandidateRepository(ICandidateRepository):
                 .maybe_single()
                 .execute()
             )
-            return self._row_to_entity(res.data) if res.data else None
+            return self._row_to_entity(res.data) if res and res.data else None
         except Exception as exc:
             logger.error("candidate_repo.get_by_id.error", id=str(candidate_id), error=str(exc))
             raise ExternalServiceException("Supabase DB", str(exc)) from exc
@@ -51,7 +51,7 @@ class SupabaseCandidateRepository(ICandidateRepository):
                 .maybe_single()
                 .execute()
             )
-            return res.data is not None
+            return res is not None and res.data is not None
         except Exception as exc:
             logger.error("candidate_repo.exists.error", email=email, error=str(exc))
             raise ExternalServiceException("Supabase DB", str(exc)) from exc
