@@ -27,6 +27,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
               <Link href="/profile" className="text-sm text-gray-600 hover:text-gray-900 transition-colors" aria-label="Ir al perfil">
                 Perfil
               </Link>
+              <Link href="/admin" className="text-sm text-gray-600 hover:text-gray-900 transition-colors" aria-label="Configuración admin">
+                Admin
+              </Link>
             </nav>
           </div>
           <div className="flex items-center gap-4">
