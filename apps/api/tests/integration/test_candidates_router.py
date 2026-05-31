@@ -129,6 +129,17 @@ def test_create_candidate_returns_201(candidate_client):
     assert body["errors"] is None
 
 
+def test_upload_cv_over_5mb_returns_400(cv_client):
+    """AC08.2 — archivos mayores de 5MB son rechazados."""
+    big_content = b"a" * (5 * 1024 * 1024 + 1)
+    response = cv_client.post(
+        "/api/v1/candidates/cv",
+        data={"job_id": str(JOB_ID)},
+        files={"file": ("big.pdf", big_content, "application/pdf")},
+    )
+    assert response.status_code == 400
+
+
 def test_create_candidate_duplicate_email_returns_409(candidate_client):
     """AC10.1 — email duplicado en la misma vacante retorna 409."""
     c, repo = candidate_client

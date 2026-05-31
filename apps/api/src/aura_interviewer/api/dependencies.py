@@ -19,6 +19,7 @@ from aura_interviewer.infrastructure.external_services.storage.supabase_storage 
 from aura_interviewer.infrastructure.external_services.whisper.whisper_service import WhisperTranscriptionService
 from aura_interviewer.infrastructure.external_services.pdf.pdf_extractor import PdfExtractorService
 from aura_interviewer.infrastructure.persistence.repositories.supabase_candidate_repository import SupabaseCandidateRepository
+from aura_interviewer.infrastructure.persistence.repositories.supabase_interview_repository import SupabaseInterviewRepository
 from aura_interviewer.infrastructure.persistence.repositories.supabase_recruiter_repository import SupabaseRecruiterRepository
 from aura_interviewer.infrastructure.persistence.repositories.supabase_job_repository import SupabaseJobPostingRepository
 
@@ -84,3 +85,9 @@ async def get_candidate_repository(
 
 def get_pdf_extractor() -> PdfExtractorService:
     return PdfExtractorService()
+
+
+async def get_interview_repository(
+    client: Annotated[AsyncClient, Depends(get_supabase_client)],
+) -> SupabaseInterviewRepository:
+    return SupabaseInterviewRepository(client)
