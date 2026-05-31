@@ -297,7 +297,27 @@ class ProcessTurnHandler:
             if msg.role in (MessageRole.USER, MessageRole.ASSISTANT):
                 messages.append(LlmMessage(role=msg.role.value, content=msg.content))
 
-        assistant_reply = await self._llm.chat(messages)
+        # US28 — AC28.1: si el LLM falla tras todos los reintentos, marcar sesión como abandoned
+        try:
+            assistant_reply = await self._llm.chat(messages)
+        except ExternalServiceException as exc:
+            logger.error(
+                "turn.llm_failed",
+                session_id=str(session_id),
+                turn=new_turn,
+                error=str(exc),
+            )
+            await self._repo.update_session(
+                InterviewSession(
+                    id=session.id,
+                    candidate_id=session.candidate_id,
+                    status=SessionStatus.ABANDONED,
+                    turn_count=new_turn,
+                    max_turns=session.max_turns,
+                    started_at=session.started_at,
+                )
+            )
+            raise
 
         await self._repo.add_message(
             InterviewMessage(

@@ -161,6 +161,17 @@ export default function InterviewConsole({ jobId, candidateId }: InterviewConsol
 
   // ─── Envío del turno — US16 + US17 + US19 ────────────────────────────────
 
+  // US28 — mensajes de fallback según tipo de error
+  function classifyError(msg: string): string {
+    if (msg.toLowerCase().includes('llm') || msg.toLowerCase().includes('ollama') || msg.toLowerCase().includes('gemini') || msg.toLowerCase().includes('ia')) {
+      return 'El servicio de IA está tardando más de lo esperado. Dame un segundo para procesar...'
+    }
+    if (msg.toLowerCase().includes('audio') || msg.toLowerCase().includes('whisper')) {
+      return 'No se detectó audio claro. Por favor intenta responder de nuevo.'
+    }
+    return msg
+  }
+
   async function handleTurnSubmit() {
     if (!sessionId) return
     setUiState('processing')
@@ -210,15 +221,19 @@ export default function InterviewConsole({ jobId, candidateId }: InterviewConsol
         speak(assistant_reply)
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Error inesperado.'
+      const rawMsg = err instanceof Error ? err.message : 'Error inesperado.'
+      const friendlyMsg = classifyError(rawMsg)
 
-      // US22 — AC22.2 máximo 3 reintentos
+      // US28 AC28.1 — tras MAX_RETRIES, informar y pausar
       if (retryCount + 1 >= MAX_RETRIES) {
-        setErrorMsg(`Se alcanzó el límite de reintentos: ${msg}`)
+        setErrorMsg(
+          `No fue posible procesar tu respuesta tras ${MAX_RETRIES} intentos. ` +
+          'La sesión ha sido pausada. Puedes cerrar esta ventana y contactar al reclutador.'
+        )
         setUiState('error')
       } else {
         setRetryCount(r => r + 1)
-        setErrorMsg(msg)
+        setErrorMsg(`${friendlyMsg} (intento ${retryCount + 1}/${MAX_RETRIES})`)
         setUiState('idle')
       }
     }
@@ -328,8 +343,14 @@ export default function InterviewConsole({ jobId, candidateId }: InterviewConsol
             )}
 
             {uiState === 'processing' && (
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gray-700 text-2xl">
-                ⏳
+              <div className="flex flex-col items-center gap-2">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gray-700">
+                  <div className="h-6 w-6 animate-spin rounded-full border-2 border-blue-400 border-t-transparent" />
+                </div>
+                {/* US28 — mensaje de fallback mientras procesa */}
+                <p className="text-xs text-yellow-400 animate-pulse">
+                  Dame un segundo para procesar...
+                </p>
               </div>
             )}
           </div>
@@ -337,7 +358,7 @@ export default function InterviewConsole({ jobId, candidateId }: InterviewConsol
           <p className="text-xs text-gray-500">
             {uiState === 'idle' && 'Presiona el micrófono para responder'}
             {uiState === 'listening' && 'Grabando... presiona ⏹ cuando termines'}
-            {uiState === 'processing' && 'Procesando tu respuesta...'}
+            {uiState === 'processing' && ''}
             {uiState === 'speaking' && 'La IA está hablando'}
           </p>
         </div>

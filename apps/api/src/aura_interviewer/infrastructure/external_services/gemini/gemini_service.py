@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import structlog
 import httpx
+from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from aura_interviewer.core.exceptions import ExternalServiceException
 from aura_interviewer.core.interfaces.services.base import ILlmService, LlmMessage
@@ -30,6 +31,12 @@ class GeminiService(ILlmService):
         self._settings = settings
         self._client = httpx.AsyncClient(timeout=settings.gemini_timeout)
 
+    @retry(
+        retry=retry_if_exception_type(httpx.TransportError),
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=2, max=10),
+        reraise=True,
+    )
     async def chat(self, messages: list[LlmMessage]) -> str:
         system_parts: list[dict] = []
         contents: list[dict] = []

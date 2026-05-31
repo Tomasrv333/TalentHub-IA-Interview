@@ -94,6 +94,23 @@ class TestProcessTurnHandler:
         with pytest.raises(ValidationException, match="audio"):
             await handler.execute(SESSION_ID, b"silence", "es")
 
+    async def test_llm_failure_marks_session_abandoned(self):
+        """US28 AC28.1 — fallo definitivo del LLM abandona la sesión."""
+        from aura_interviewer.core.exceptions import ExternalServiceException
+        handler, repo, llm, stt = _make_handler()
+        repo.get_session_by_id.return_value = _make_session()
+        repo.add_message.return_value = MagicMock()
+        repo.update_session.return_value = MagicMock()
+        stt.transcribe.return_value = "Mi respuesta"
+        llm.chat.side_effect = ExternalServiceException("Gemini", "timeout tras 3 reintentos")
+
+        with pytest.raises(ExternalServiceException):
+            await handler.execute(SESSION_ID, b"audio", "es")
+
+        # AC28.1 — sesión marcada como abandoned
+        updated: InterviewSession = repo.update_session.call_args.args[0]
+        assert updated.status == SessionStatus.ABANDONED
+
     async def test_user_message_persisted_before_llm(self):
         """AC18.2 — mensaje del candidato se persiste antes de llamar al LLM."""
         handler, repo, llm, stt = _make_handler()
