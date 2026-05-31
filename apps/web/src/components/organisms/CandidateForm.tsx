@@ -2,12 +2,17 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui/button'
 
 interface CandidateFormProps {
   jobId: string
   cvUrl: string
   cvText: string
 }
+
+const inputClass =
+  'w-full rounded-lg border border-input bg-card px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground ' +
+  'focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary/30 disabled:opacity-50 transition-shadow duration-150'
 
 export default function CandidateForm({ jobId, cvUrl, cvText }: CandidateFormProps) {
   const router = useRouter()
@@ -45,7 +50,6 @@ export default function CandidateForm({ jobId, cvUrl, cvText }: CandidateFormPro
 
       const body = await res.json()
       const candidateId: string = body.data.id
-      // AC10.2 — redirige a sala de espera
       router.push(`/apply/${jobId}/wait?candidateId=${candidateId}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error inesperado.')
@@ -56,53 +60,49 @@ export default function CandidateForm({ jobId, cvUrl, cvText }: CandidateFormPro
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-5">
       {error && (
-        <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
       )}
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="full_name" className="text-sm font-medium text-gray-700">
-          Nombre completo <span aria-hidden="true" className="text-red-500">*</span>
+        <label htmlFor="full_name" className="text-sm font-medium text-foreground">
+          Nombre completo <span aria-hidden="true" className="text-destructive">*</span>
         </label>
         <input
-          id="full_name"
-          type="text"
+          id="full_name" type="text"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
-          aria-label="Nombre completo"
-          aria-required="true"
+          aria-label="Nombre completo" aria-required="true"
           placeholder="Ej: Juan Carlos Pérez"
           disabled={isPending}
-          className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+          className={inputClass}
         />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="email" className="text-sm font-medium text-gray-700">
-          Correo electrónico <span aria-hidden="true" className="text-red-500">*</span>
+        <label htmlFor="email" className="text-sm font-medium text-foreground">
+          Correo electrónico <span aria-hidden="true" className="text-destructive">*</span>
         </label>
         <input
-          id="email"
-          type="email"
+          id="email" type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          aria-label="Correo electrónico"
-          aria-required="true"
+          aria-label="Correo electrónico" aria-required="true"
           placeholder="juan@ejemplo.com"
           disabled={isPending}
-          className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-50"
+          className={inputClass}
         />
       </div>
 
-      <button
-        type="submit"
+      <Button
+        type="submit" variant="gradient" size="lg"
         disabled={isPending}
         aria-label="Iniciar entrevista"
-        className="w-full rounded-lg bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+        className="w-full"
       >
         {isPending ? 'Registrando...' : 'Iniciar Entrevista →'}
-      </button>
+      </Button>
     </form>
   )
 }

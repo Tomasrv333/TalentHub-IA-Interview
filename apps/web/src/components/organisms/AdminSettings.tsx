@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 
 interface Setting {
   key: string
@@ -83,14 +84,14 @@ function SettingRow({
   const [value, setValue] = useState(setting.value)
 
   return (
-    <div className="rounded-xl border border-gray-200 bg-white p-5">
+    <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1">
-          <label htmlFor={setting.key} className="text-sm font-semibold text-gray-800">
+          <label htmlFor={setting.key} className="text-sm font-semibold text-foreground">
             {label}
           </label>
           {setting.description && (
-            <p className="mt-0.5 text-xs text-gray-400">{setting.description}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{setting.description}</p>
           )}
           <input
             id={setting.key}
@@ -98,18 +99,20 @@ function SettingRow({
             value={value}
             onChange={e => setValue(e.target.value)}
             aria-label={label}
-            className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="mt-2 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 transition-shadow duration-150"
           />
-          {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+          {error && <p className="mt-1 text-xs text-destructive">{error}</p>}
         </div>
-        <button
+        <Button
           onClick={() => onSave(value)}
           disabled={isSaving || value === setting.value}
+          variant={isSaved ? 'secondary' : 'default'}
+          size="sm"
           aria-label={`Guardar ${label}`}
-          className="mt-6 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700 disabled:opacity-40"
+          className="mt-6 shrink-0"
         >
           {isSaving ? 'Guardando...' : isSaved ? '✓ Guardado' : 'Guardar'}
-        </button>
+        </Button>
       </div>
     </div>
   )

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button } from '@/components/ui/button'
 
 const MAX_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB
 const ACCEPTED_MIME = 'application/pdf'
@@ -28,7 +29,6 @@ export default function CvUploadForm({ jobId }: CvUploadFormProps) {
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const selected = e.target.files?.[0]
     if (!selected) return
-
     setState('validating')
     setError(null)
     const validationError = validate(selected)
@@ -47,7 +47,6 @@ export default function CvUploadForm({ jobId }: CvUploadFormProps) {
     e.preventDefault()
     const dropped = e.dataTransfer.files[0]
     if (!dropped) return
-
     setState('validating')
     setError(null)
     const validationError = validate(dropped)
@@ -64,7 +63,6 @@ export default function CvUploadForm({ jobId }: CvUploadFormProps) {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!file) return
-
     setState('uploading')
     setError(null)
 
@@ -86,11 +84,7 @@ export default function CvUploadForm({ jobId }: CvUploadFormProps) {
 
       const body = await res.json()
       const { cv_url, cv_text } = body.data
-
-      const params = new URLSearchParams({
-        cv_url: cv_url ?? '',
-        cv_text: cv_text ?? '',
-      })
+      const params = new URLSearchParams({ cv_url: cv_url ?? '', cv_text: cv_text ?? '' })
       router.push(`/apply/${jobId}/apply?${params.toString()}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error inesperado.')
@@ -100,6 +94,15 @@ export default function CvUploadForm({ jobId }: CvUploadFormProps) {
 
   const isReady = file !== null && state === 'idle'
   const isUploading = state === 'uploading'
+
+  const dropzoneClass = [
+    'flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 transition-colors focus:outline-none focus:ring-2 focus:ring-ring/50 focus:ring-offset-2',
+    isReady
+      ? 'border-green-500/60 bg-green-500/8'
+      : state === 'error'
+      ? 'border-destructive/50 bg-destructive/8'
+      : 'border-input bg-muted/40 hover:border-primary/60 hover:bg-primary/5',
+  ].join(' ')
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
@@ -112,13 +115,7 @@ export default function CvUploadForm({ jobId }: CvUploadFormProps) {
         onDragOver={(e) => e.preventDefault()}
         onClick={() => inputRef.current?.click()}
         onKeyDown={(e) => e.key === 'Enter' && inputRef.current?.click()}
-        className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2
-          ${isReady
-            ? 'border-green-400 bg-green-50'
-            : state === 'error'
-            ? 'border-red-300 bg-red-50'
-            : 'border-gray-300 bg-gray-50 hover:border-blue-400 hover:bg-blue-50'
-          }`}
+        className={dropzoneClass}
       >
         <input
           ref={inputRef}
@@ -129,42 +126,43 @@ export default function CvUploadForm({ jobId }: CvUploadFormProps) {
           onChange={handleFileChange}
         />
 
-        {/* Ícono */}
-        <svg aria-hidden="true" className={`h-10 w-10 ${isReady ? 'text-green-500' : 'text-gray-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+        <svg
+          aria-hidden="true"
+          className={`h-10 w-10 ${isReady ? 'text-green-500' : 'text-muted-foreground'}`}
+          fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}
+        >
           <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m6.75 12-3-3m0 0-3 3m3-3v6m-1.5-15H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
         </svg>
 
         {file ? (
           <div className="text-center">
-            <p className="text-sm font-medium text-green-700">{file.name}</p>
-            <p className="text-xs text-green-600">{(file.size / 1024).toFixed(0)} KB</p>
+            <p className="text-sm font-medium text-green-600 dark:text-green-400">{file.name}</p>
+            <p className="text-xs text-green-600/70 dark:text-green-400/70">{(file.size / 1024).toFixed(0)} KB</p>
           </div>
         ) : (
           <div className="text-center">
-            <p className="text-sm font-medium text-gray-700">
-              Arrastra tu CV aquí o <span className="text-blue-600 underline">haz clic para seleccionar</span>
+            <p className="text-sm font-medium text-foreground/80">
+              Arrastra tu CV aquí o <span className="text-primary underline">haz clic para seleccionar</span>
             </p>
-            <p className="mt-1 text-xs text-gray-400">Solo PDF · Máximo 5 MB</p>
+            <p className="mt-1 text-xs text-muted-foreground">Solo PDF · Máximo 5 MB</p>
           </div>
         )}
       </div>
 
-      {/* Mensaje de error — AC08.1 y AC08.2 */}
       {error && (
-        <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {error}
         </div>
       )}
 
-      {/* Botón continuar */}
-      <button
-        type="submit"
+      <Button
+        type="submit" variant="gradient" size="lg"
         disabled={!isReady || isUploading}
         aria-label="Continuar con el CV seleccionado"
-        className="w-full rounded-lg bg-blue-600 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40"
+        className="w-full"
       >
         {isUploading ? 'Procesando CV...' : 'Continuar →'}
-      </button>
+      </Button>
     </form>
   )
 }

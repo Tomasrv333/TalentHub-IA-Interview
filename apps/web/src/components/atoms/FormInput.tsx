@@ -9,12 +9,13 @@ export default function FormInput({ hasError = false, className = '', ...props }
     <input
       {...props}
       className={[
-        'w-full rounded-md border px-3 py-2 text-sm outline-none transition-colors',
-        'bg-white text-gray-900 placeholder:text-gray-400',
+        'w-full rounded-lg border px-3 py-2 text-sm outline-none',
+        'bg-card text-foreground placeholder:text-muted-foreground',
+        'transition-shadow duration-150',
         'focus:ring-2 focus:ring-offset-1',
         hasError
-          ? 'border-red-500 focus:ring-red-400'
-          : 'border-gray-300 focus:border-blue-500 focus:ring-blue-400',
+          ? 'border-destructive focus:ring-destructive/40'
+          : 'border-input focus:border-primary focus:ring-primary/30',
         props.disabled ? 'cursor-not-allowed opacity-50' : '',
         className,
       ]

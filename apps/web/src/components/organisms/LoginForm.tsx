@@ -4,6 +4,7 @@ import { FormEvent, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import AuthFormField from '@/components/molecules/AuthFormField'
+import { Button } from '@/components/ui/button'
 import type { LoginFormState } from '@/types/auth'
 
 export default function LoginForm() {
@@ -42,7 +43,7 @@ export default function LoginForm() {
       {state.error && (
         <div
           role="alert"
-          className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+          className="rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
         >
           {state.error}
         </div>
@@ -74,14 +75,16 @@ export default function LoginForm() {
         aria-label="Contraseña"
       />
 
-      <button
+      <Button
         type="submit"
+        variant="gradient"
+        size="lg"
         disabled={state.isLoading}
         aria-label="Iniciar sesión"
-        className="mt-1 w-full rounded-md bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 active:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+        className="mt-1 w-full"
       >
         {state.isLoading ? 'Iniciando sesión...' : 'Iniciar sesión'}
-      </button>
+      </Button>
     </form>
   )
 }
