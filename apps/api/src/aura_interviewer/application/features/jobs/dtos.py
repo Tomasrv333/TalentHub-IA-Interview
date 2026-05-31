@@ -34,3 +34,14 @@ class JobResponse(BaseModel):
     language: str
     status: str
     created_at: datetime
+
+
+class PublicJobResponse(BaseModel):
+    """Respuesta pública de una vacante activa — no incluye recruiter_id ni status."""
+    id: UUID
+    title: str
+    description: str
+    tech_stack: str
+    language: str
+    company_name: str
+    logo_url: str | None

@@ -5,6 +5,7 @@ Jobs Use-Cases
 03. GetJobHandler. Returns a single JobPosting by ID, enforcing ownership.
 04. UpdateJobHandler. Updates title/description/stack; rejects closed vacantes.
 05. ChangeJobStatusHandler. Transitions status (active ↔ closed/archived).
+06. GetPublicJobHandler. Returns a public view of an active JobPosting (no auth).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ import structlog
 from aura_interviewer.application.features.jobs.dtos import (
     CreateJobRequest,
     JobResponse,
+    PublicJobResponse,
     UpdateJobRequest,
 )
 from aura_interviewer.core.entities.models import InterviewLanguage, JobPosting, JobStatus
@@ -25,7 +27,7 @@ from aura_interviewer.core.exceptions import (
     NotFoundException,
     ValidationException,
 )
-from aura_interviewer.core.interfaces.repositories.base import IJobPostingRepository
+from aura_interviewer.core.interfaces.repositories.base import ICandidateRepository, IJobPostingRepository, IRecruiterRepository
 
 logger = structlog.get_logger(__name__)
 
@@ -147,6 +149,40 @@ class ChangeJobStatusHandler:
         saved = await self._repo.update(updated)
         logger.info("job.status_changed", job_id=str(job_id), status=new_status)
         return _to_response(saved)
+
+
+class GetPublicJobHandler:
+    """
+    [US07 — Portal Público]
+    06. Retorna la vista pública de una vacante activa para candidatos anónimos.
+        Solo vacantes con status=ACTIVE son accesibles; cerradas/archivadas → 403.
+    """
+
+    def __init__(self, job_repo: IJobPostingRepository, recruiter_repo: IRecruiterRepository) -> None:
+        self._job_repo = job_repo
+        self._recruiter_repo = recruiter_repo
+
+    async def execute(self, job_id: UUID) -> PublicJobResponse:
+        job = await self._job_repo.get_by_id(job_id)
+        if not job:
+            raise NotFoundException(f"Vacante {job_id} no encontrada.")
+        if job.status != JobStatus.ACTIVE:
+            raise ForbiddenException("Esta vacante no está disponible.")
+
+        recruiter = await self._recruiter_repo.get_by_id(job.recruiter_id)
+        company_name = recruiter.company_name if recruiter else ""
+        logo_url = recruiter.logo_url if recruiter else None
+
+        logger.info("job.public_view", job_id=str(job_id))
+        return PublicJobResponse(
+            id=job.id,
+            title=job.title,
+            description=job.description,
+            tech_stack=job.tech_stack,
+            language=job.language,
+            company_name=company_name,
+            logo_url=logo_url,
+        )
 
 
 def _to_response(job: JobPosting) -> JobResponse:
