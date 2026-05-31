@@ -1,6 +1,7 @@
 """
 FastAPI application factory.
-Middleware order matters: ExceptionMiddleware must wrap everything so no exception escapes unhandled.
+Exception handling uses add_exception_handler() (not BaseHTTPMiddleware) to avoid
+the Starlette bug where exceptions escape middleware during multipart/streaming reads.
 """
 
 from __future__ import annotations
@@ -9,7 +10,7 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from aura_interviewer.api.middleware.exception_handler import ExceptionMiddleware
+from aura_interviewer.api.middleware.exception_handler import register_exception_handlers
 from aura_interviewer.api.routers import candidates, health, jobs, profile
 from aura_interviewer.infrastructure.config import get_settings
 
@@ -27,8 +28,9 @@ def create_app() -> FastAPI:
         redoc_url="/redoc" if not settings.is_production else None,
     )
 
-    # Middleware — outermost first
-    app.add_middleware(ExceptionMiddleware)
+    # Exception handlers — registrados antes del CORS para cubrir cualquier error
+    register_exception_handlers(app)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
