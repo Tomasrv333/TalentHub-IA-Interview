@@ -1,26 +1,36 @@
 """
-Interview Router (US14 + US12 + US13)
-01. POST /interview/sessions  Crea sesión, analiza CV con LLM, retorna preguntas semilla.
+Interview Router (US12-US23)
+01. POST /interview/sessions              Crea sesión + preguntas semilla (US14, US12, US13).
+02. POST /interview/sessions/{id}/turn   Procesa un turno: audio → STT → LLM (US15-US19, US23).
 """
 
 from __future__ import annotations
 
+from uuid import UUID
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 
 from aura_interviewer.api.dependencies import (
     get_candidate_repository,
     get_interview_repository,
     get_ollama_service,
+    get_whisper_service,
 )
 from aura_interviewer.application.common.models import ApiResponse
-from aura_interviewer.application.features.interview.dtos import InitSessionRequest, InitSessionResponse
-from aura_interviewer.application.features.interview.handlers import InitSessionHandler
+from aura_interviewer.application.features.interview.dtos import (
+    InitSessionRequest,
+    InitSessionResponse,
+    TurnResponse,
+)
+from aura_interviewer.application.features.interview.handlers import InitSessionHandler, ProcessTurnHandler
+from aura_interviewer.core.exceptions import ValidationException
 from aura_interviewer.core.interfaces.repositories.base import ICandidateRepository, IInterviewRepository
-from aura_interviewer.core.interfaces.services.base import ILlmService
+from aura_interviewer.core.interfaces.services.base import ILlmService, ITranscriptionService
 
 router = APIRouter(prefix="/interview", tags=["interview"])
+
+_MAX_AUDIO_BYTES = 25 * 1024 * 1024  # 25 MB
 
 
 @router.post(
@@ -40,4 +50,31 @@ async def init_session(
         interview_repo=interview_repo,
         llm_service=llm,
     ).execute(req)
+    return ApiResponse.ok(result)
+
+
+@router.post(
+    "/sessions/{session_id}/turn",
+    response_model=ApiResponse[TurnResponse],
+    status_code=status.HTTP_200_OK,
+    summary="Procesa un turno: recibe audio, transcribe con Whisper y obtiene respuesta del agente.",
+)
+async def process_turn(
+    session_id: UUID,
+    audio: Annotated[UploadFile, File(description="Audio del candidato (WAV/WebM)")],
+    language: Annotated[str, Form(description="Idioma de la entrevista: 'es' o 'en'")] = "es",
+    interview_repo: Annotated[IInterviewRepository, Depends(get_interview_repository)] = None,
+    llm: Annotated[ILlmService, Depends(get_ollama_service)] = None,
+    stt: Annotated[ITranscriptionService, Depends(get_whisper_service)] = None,
+) -> ApiResponse[TurnResponse]:
+    content = await audio.read()
+    if len(content) > _MAX_AUDIO_BYTES:
+        raise ValidationException("El archivo de audio supera el límite de 25 MB.")
+
+    result = await ProcessTurnHandler(
+        interview_repo=interview_repo,
+        llm_service=llm,
+        transcription_service=stt,
+    ).execute(session_id, content, language)
+
     return ApiResponse.ok(result)

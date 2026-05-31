@@ -1,7 +1,10 @@
 """
-Interview Use-Cases (US12, US13, US14)
-01. InitSessionHandler. Crea la sesión (US14), analiza el CV con Ollama (US12),
-    genera 3 preguntas técnicas personalizadas (US13) y persiste el primer mensaje.
+Interview Use-Cases (US12, US13, US14, US17, US18, US19, US23)
+01. InitSessionHandler.   Crea sesión (US14), analiza CV+vacante (US12),
+                          genera 3 preguntas semilla (US13).
+02. ProcessTurnHandler.   Transcribe audio (US17), actualiza historial (US18),
+                          orquesta LLM para evaluar y preguntar (US19),
+                          detecta fin de sesión tras max_turns (US23).
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ from aura_interviewer.application.features.interview.dtos import (
     InitSessionRequest,
     InitSessionResponse,
     SeedQuestion,
+    TurnResponse,
 )
 from aura_interviewer.core.entities.models import (
     InterviewMessage,
@@ -26,7 +30,7 @@ from aura_interviewer.core.entities.models import (
 )
 from aura_interviewer.core.exceptions import ExternalServiceException, NotFoundException, ValidationException
 from aura_interviewer.core.interfaces.repositories.base import ICandidateRepository, IInterviewRepository
-from aura_interviewer.core.interfaces.services.base import ILlmService, LlmMessage
+from aura_interviewer.core.interfaces.services.base import ILlmService, ITranscriptionService, LlmMessage
 
 logger = structlog.get_logger(__name__)
 
@@ -175,3 +179,148 @@ def _parse_llm_response(raw: str) -> dict:
             raise ValidationException("Formato de pregunta inválido en respuesta del LLM.")
 
     return data
+
+
+_TURN_SYSTEM_PROMPT = """Eres un entrevistador técnico profesional. Estás conduciendo una entrevista de trabajo.
+
+Tu tarea en cada turno es:
+1. Evaluar brevemente la respuesta del candidato (internamente, no en voz alta).
+2. Hacer la siguiente pregunta técnica de la lista o, si ya se agotaron, cerrar la entrevista con un mensaje amable.
+
+REGLAS:
+- Responde SOLO con la siguiente pregunta o el mensaje de cierre. Sin evaluaciones explícitas.
+- Sé conversacional y profesional.
+- Si el candidato evadió la pregunta, reformúlala de otra manera.
+- No repitas preguntas ya hechas.
+- Máximo 2-3 oraciones por turno."""
+
+_FINISH_MESSAGE = (
+    "Muchas gracias por tu tiempo y por compartir tu experiencia con nosotros. "
+    "Hemos completado todas las preguntas. Nos pondremos en contacto contigo con los resultados. ¡Buena suerte!"
+)
+
+
+class ProcessTurnHandler:
+    """
+    [US17 + US18 + US19 + US23 — Turno de Entrevista]
+    01. Valida sesión activa y que no exceda max_turns (US23).
+    02. Transcribe el audio del candidato con Whisper (US17). AC17.1/<5s, AC17.2/vacío.
+    03. Persiste el mensaje del candidato en el historial (US18). AC18.1/orden, AC18.2/inmediato.
+    04. Si se alcanzó max_turns → cierra la sesión y retorna mensaje de despedida (US23).
+    05. En caso contrario, envía el historial completo a Ollama y obtiene la siguiente pregunta (US19).
+    06. Persiste la respuesta del agente y retorna TurnResponse.
+    """
+
+    def __init__(
+        self,
+        interview_repo: IInterviewRepository,
+        llm_service: ILlmService,
+        transcription_service: ITranscriptionService,
+    ) -> None:
+        self._repo = interview_repo
+        self._llm = llm_service
+        self._stt = transcription_service
+
+    async def execute(
+        self,
+        session_id: UUID,
+        audio_bytes: bytes,
+        language: str,
+    ) -> TurnResponse:
+        session = await self._repo.get_session_by_id(session_id)
+        if not session:
+            raise NotFoundException(f"Sesión {session_id} no encontrada.")
+        if session.status != SessionStatus.ACTIVE:
+            raise ValidationException("La sesión no está activa.")
+
+        # US17 — transcripción STT
+        transcription = await self._stt.transcribe(audio_bytes, language)
+        logger.info("turn.transcribed", session_id=str(session_id), chars=len(transcription))
+
+        new_turn = session.turn_count + 1
+
+        # US18 — persistir mensaje del candidato (AC18.1 orden cronológico, AC18.2 inmediato)
+        await self._repo.add_message(
+            InterviewMessage(
+                id=uuid4(),
+                session_id=session_id,
+                role=MessageRole.USER,
+                content=transcription,
+                turn_number=new_turn,
+                created_at=datetime.now(timezone.utc),
+            )
+        )
+
+        # US23 — detectar fin de sesión
+        if new_turn >= session.max_turns:
+            updated = InterviewSession(
+                id=session.id,
+                candidate_id=session.candidate_id,
+                status=SessionStatus.COMPLETED,
+                turn_count=new_turn,
+                max_turns=session.max_turns,
+                started_at=session.started_at,
+                completed_at=datetime.now(timezone.utc),
+            )
+            await self._repo.update_session(updated)
+
+            await self._repo.add_message(
+                InterviewMessage(
+                    id=uuid4(),
+                    session_id=session_id,
+                    role=MessageRole.ASSISTANT,
+                    content=_FINISH_MESSAGE,
+                    turn_number=new_turn,
+                    created_at=datetime.now(timezone.utc),
+                )
+            )
+            logger.info("session.completed", session_id=str(session_id), turns=new_turn)
+            return TurnResponse(
+                session_id=session_id,
+                turn_number=new_turn,
+                transcription=transcription,
+                assistant_reply=_FINISH_MESSAGE,
+                is_finished=True,
+                finish_message=_FINISH_MESSAGE,
+            )
+
+        # US19 — orquestar LLM con historial completo
+        history = await self._repo.get_messages_by_session(session_id)
+        messages = [LlmMessage(role="system", content=_TURN_SYSTEM_PROMPT)]
+        for msg in history:
+            if msg.role in (MessageRole.USER, MessageRole.ASSISTANT):
+                messages.append(LlmMessage(role=msg.role.value, content=msg.content))
+
+        assistant_reply = await self._llm.chat(messages)
+
+        await self._repo.add_message(
+            InterviewMessage(
+                id=uuid4(),
+                session_id=session_id,
+                role=MessageRole.ASSISTANT,
+                content=assistant_reply,
+                turn_number=new_turn,
+                created_at=datetime.now(timezone.utc),
+            )
+        )
+
+        # Actualizar turno en sesión
+        await self._repo.update_session(
+            InterviewSession(
+                id=session.id,
+                candidate_id=session.candidate_id,
+                status=SessionStatus.ACTIVE,
+                turn_count=new_turn,
+                max_turns=session.max_turns,
+                started_at=session.started_at,
+            )
+        )
+
+        logger.info("turn.completed", session_id=str(session_id), turn=new_turn)
+        return TurnResponse(
+            session_id=session_id,
+            turn_number=new_turn,
+            transcription=transcription,
+            assistant_reply=assistant_reply,
+            is_finished=False,
+        )

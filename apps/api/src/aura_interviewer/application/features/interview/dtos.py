@@ -24,3 +24,13 @@ class InitSessionResponse(BaseModel):
     session_id: UUID
     opening_message: str
     questions: list[SeedQuestion]
+
+
+class TurnResponse(BaseModel):
+    """Retornada tras procesar un turno de entrevista (US19)."""
+    session_id: UUID
+    turn_number: int
+    transcription: str        # Texto del candidato (US17)
+    assistant_reply: str      # Siguiente pregunta o mensaje del agente (US19)
+    is_finished: bool         # True cuando se alcanzó max_turns (US23)
+    finish_message: str | None = None  # Mensaje de despedida si is_finished=True
