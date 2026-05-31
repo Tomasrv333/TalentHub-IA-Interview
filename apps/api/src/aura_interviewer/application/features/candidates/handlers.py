@@ -13,12 +13,13 @@ import structlog
 
 from aura_interviewer.application.features.candidates.dtos import (
     CandidateResponse,
+    CandidateWithScoreResponse,
     CreateCandidateRequest,
     CvUploadResponse,
 )
 from aura_interviewer.core.entities.models import Candidate, JobStatus
 from aura_interviewer.core.exceptions import ConflictException, ValidationException
-from aura_interviewer.core.interfaces.repositories.base import ICandidateRepository, IJobPostingRepository
+from aura_interviewer.core.interfaces.repositories.base import ICandidateRepository, IInterviewRepository, IJobPostingRepository
 from aura_interviewer.core.interfaces.services.base import IStorageService
 from aura_interviewer.infrastructure.external_services.pdf.pdf_extractor import PdfExtractorService
 
@@ -103,6 +104,51 @@ class CreateCandidateHandler:
         saved = await self._repo.create(candidate)
         logger.info("candidate.created", candidate_id=str(saved.id), job_id=str(req.job_posting_id))
         return _to_response(saved)
+
+
+class ListCandidatesWithScoreHandler:
+    """
+    [US25 — Listado de Candidatos con Score]
+    01. Obtiene todos los candidatos de una vacante.
+    02. Para cada candidato busca su sesión completada y el reporte asociado.
+    03. Retorna lista ordenada por score descendente (AC25.1).
+    """
+
+    def __init__(self, candidate_repo: ICandidateRepository, interview_repo: IInterviewRepository) -> None:
+        self._candidate_repo = candidate_repo
+        self._interview_repo = interview_repo
+
+    async def execute(self, job_posting_id: UUID) -> list[CandidateWithScoreResponse]:
+        candidates = await self._candidate_repo.get_by_job(job_posting_id)
+        result: list[CandidateWithScoreResponse] = []
+
+        for candidate in candidates:
+            sessions = await self._interview_repo.get_sessions_by_candidate(candidate.id)
+            completed = next((s for s in sessions if s.status.value == "completed"), None)
+
+            score: int | None = None
+            verdict: str | None = None
+            session_id = completed.id if completed else None
+
+            if completed:
+                report = await self._interview_repo.get_report_by_session(completed.id)
+                if report:
+                    score = report.score
+                    verdict = report.verdict
+
+            result.append(CandidateWithScoreResponse(
+                id=candidate.id,
+                full_name=candidate.full_name,
+                email=candidate.email,
+                applied_at=candidate.applied_at,
+                score=score,
+                verdict=verdict,
+                session_id=session_id,
+            ))
+
+        # AC25.1 — ordenar por score descendente (sin score al final)
+        result.sort(key=lambda c: c.score if c.score is not None else -1, reverse=True)
+        return result
 
 
 def _to_response(c: Candidate) -> CandidateResponse:

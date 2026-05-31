@@ -1,7 +1,8 @@
 """
-Candidates Router (US09 + US10)
-01. POST /candidates/cv   Recibe PDF, extrae texto, sube a Storage (sin auth).
-02. POST /candidates      Crea candidato vinculado a una vacante (sin auth).
+Candidates Router (US09 + US10 + US25)
+01. POST /candidates/cv                    Recibe PDF, extrae texto, sube a Storage.
+02. POST /candidates                       Crea candidato vinculado a una vacante.
+03. GET  /candidates/by-job/{job_id}       Lista candidatos con score para el reclutador (US25).
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 
 from aura_interviewer.api.dependencies import (
     get_candidate_repository,
+    get_interview_repository,
     get_job_repository,
     get_pdf_extractor,
     get_storage_service,
@@ -20,9 +22,11 @@ from aura_interviewer.api.dependencies import (
 from aura_interviewer.application.common.models import ApiResponse
 from aura_interviewer.application.features.candidates.dtos import (
     CandidateResponse,
+    CandidateWithScoreResponse,
     CreateCandidateRequest,
     CvUploadResponse,
 )
+from aura_interviewer.core.interfaces.repositories.base import IInterviewRepository
 from aura_interviewer.application.features.candidates.handlers import (
     CreateCandidateHandler,
     UploadCvHandler,
@@ -77,4 +81,23 @@ async def create_candidate(
     repo: Annotated[ICandidateRepository, Depends(get_candidate_repository)] = None,
 ) -> ApiResponse[CandidateResponse]:
     result = await CreateCandidateHandler(repo=repo).execute(req)
+    return ApiResponse.ok(result)
+
+
+@router.get(
+    "/by-job/{job_id}",
+    response_model=ApiResponse[list[CandidateWithScoreResponse]],
+    status_code=status.HTTP_200_OK,
+    summary="Lista candidatos de una vacante con score ordenados descendente (US25). Requiere auth.",
+)
+async def list_candidates_by_job(
+    job_id: UUID,
+    candidate_repo: Annotated[ICandidateRepository, Depends(get_candidate_repository)] = None,
+    interview_repo: Annotated[IInterviewRepository, Depends(get_interview_repository)] = None,
+) -> ApiResponse[list[CandidateWithScoreResponse]]:
+    from aura_interviewer.application.features.candidates.handlers import ListCandidatesWithScoreHandler
+    result = await ListCandidatesWithScoreHandler(
+        candidate_repo=candidate_repo,
+        interview_repo=interview_repo,
+    ).execute(job_id)
     return ApiResponse.ok(result)

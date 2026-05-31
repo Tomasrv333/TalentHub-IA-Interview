@@ -114,6 +114,46 @@ class SupabaseInterviewRepository(IInterviewRepository):
             logger.error("interview_repo.get_messages.error", session_id=str(session_id), error=str(exc))
             raise ExternalServiceException("Supabase DB", str(exc)) from exc
 
+    async def get_sessions_by_candidate(self, candidate_id: UUID) -> list[InterviewSession]:
+        try:
+            res = (
+                await self._client.table(_SESSIONS)
+                .select("*")
+                .eq("candidate_id", str(candidate_id))
+                .order("started_at", desc=True)
+                .execute()
+            )
+            return [self._row_to_session(r) for r in (res.data or [])]
+        except Exception as exc:
+            logger.error("interview_repo.get_sessions_by_candidate.error", candidate_id=str(candidate_id), error=str(exc))
+            raise ExternalServiceException("Supabase DB", str(exc)) from exc
+
+    async def get_report_by_session(self, session_id: UUID) -> EvaluationReport | None:
+        try:
+            res = (
+                await self._client.table(_REPORTS)
+                .select("*")
+                .eq("session_id", str(session_id))
+                .maybe_single()
+                .execute()
+            )
+            if not res or not res.data:
+                return None
+            row = res.data
+            return EvaluationReport(
+                id=UUID(row["id"]),
+                session_id=UUID(row["session_id"]),
+                score=row["score"],
+                pros=row["pros"],
+                cons=row["cons"],
+                verdict=row["verdict"],
+                raw_json=row["raw_json"],
+                generated_at=datetime.fromisoformat(row["generated_at"]),
+            )
+        except Exception as exc:
+            logger.error("interview_repo.get_report.error", session_id=str(session_id), error=str(exc))
+            raise ExternalServiceException("Supabase DB", str(exc)) from exc
+
     async def save_report(self, report: EvaluationReport) -> EvaluationReport:
         payload = {
             "id": str(report.id),

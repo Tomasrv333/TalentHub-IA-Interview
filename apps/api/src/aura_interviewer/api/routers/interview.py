@@ -1,7 +1,9 @@
 """
-Interview Router (US12-US23)
-01. POST /interview/sessions              Crea sesión + preguntas semilla (US14, US12, US13).
-02. POST /interview/sessions/{id}/turn   Procesa un turno: audio → STT → LLM (US15-US19, US23).
+Interview Router (US12-US27)
+01. POST /interview/sessions                   Crea sesión + preguntas semilla.
+02. POST /interview/sessions/{id}/turn         Procesa turno: audio → STT → LLM.
+03. POST /interview/sessions/{id}/report       Genera reporte evaluación 0-100 (US24).
+04. GET  /interview/sessions/{id}/transcript   Historial completo (US27).
 """
 
 from __future__ import annotations
@@ -19,11 +21,19 @@ from aura_interviewer.api.dependencies import (
 )
 from aura_interviewer.application.common.models import ApiResponse
 from aura_interviewer.application.features.interview.dtos import (
+    EvaluationReportResponse,
+    GenerateReportRequest,
     InitSessionRequest,
     InitSessionResponse,
+    MessageResponse,
     TurnResponse,
 )
-from aura_interviewer.application.features.interview.handlers import InitSessionHandler, ProcessTurnHandler
+from aura_interviewer.application.features.interview.handlers import (
+    GenerateReportHandler,
+    GetTranscriptHandler,
+    InitSessionHandler,
+    ProcessTurnHandler,
+)
 from aura_interviewer.core.exceptions import ValidationException
 from aura_interviewer.core.interfaces.repositories.base import ICandidateRepository, IInterviewRepository
 from aura_interviewer.core.interfaces.services.base import ILlmService, ITranscriptionService
@@ -77,4 +87,36 @@ async def process_turn(
         transcription_service=stt,
     ).execute(session_id, content, language)
 
+    return ApiResponse.ok(result)
+
+
+@router.post(
+    "/sessions/{session_id}/report",
+    response_model=ApiResponse[EvaluationReportResponse],
+    status_code=status.HTTP_201_CREATED,
+    summary="Genera el reporte de evaluación con score 0-100 al finalizar la entrevista (US24).",
+)
+async def generate_report(
+    session_id: UUID,
+    interview_repo: Annotated[IInterviewRepository, Depends(get_interview_repository)] = None,
+    llm: Annotated[ILlmService, Depends(get_llm_service)] = None,
+) -> ApiResponse[EvaluationReportResponse]:
+    result = await GenerateReportHandler(
+        interview_repo=interview_repo,
+        llm_service=llm,
+    ).execute(GenerateReportRequest(session_id=session_id))
+    return ApiResponse.ok(result)
+
+
+@router.get(
+    "/sessions/{session_id}/transcript",
+    response_model=ApiResponse[list[MessageResponse]],
+    status_code=status.HTTP_200_OK,
+    summary="Retorna el historial completo de mensajes de la sesión (US27).",
+)
+async def get_transcript(
+    session_id: UUID,
+    interview_repo: Annotated[IInterviewRepository, Depends(get_interview_repository)] = None,
+) -> ApiResponse[list[MessageResponse]]:
+    result = await GetTranscriptHandler(interview_repo=interview_repo).execute(session_id)
     return ApiResponse.ok(result)

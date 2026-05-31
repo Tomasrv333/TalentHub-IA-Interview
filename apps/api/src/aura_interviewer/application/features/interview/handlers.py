@@ -1,10 +1,9 @@
 """
-Interview Use-Cases (US12, US13, US14, US17, US18, US19, US23)
-01. InitSessionHandler.   Crea sesión (US14), analiza CV+vacante (US12),
-                          genera 3 preguntas semilla (US13).
-02. ProcessTurnHandler.   Transcribe audio (US17), actualiza historial (US18),
-                          orquesta LLM para evaluar y preguntar (US19),
-                          detecta fin de sesión tras max_turns (US23).
+Interview Use-Cases (US12, US13, US14, US17, US18, US19, US23, US24, US27)
+01. InitSessionHandler.      Crea sesión (US14), analiza CV (US12), preguntas semilla (US13).
+02. ProcessTurnHandler.      Transcribe (US17), historial (US18), LLM (US19), cierre (US23).
+03. GenerateReportHandler.   Genera reporte de evaluación 0-100 con Gemini/Ollama (US24).
+04. GetTranscriptHandler.    Retorna historial completo de mensajes de la sesión (US27).
 """
 
 from __future__ import annotations
@@ -17,12 +16,16 @@ from uuid import UUID, uuid4
 import structlog
 
 from aura_interviewer.application.features.interview.dtos import (
+    EvaluationReportResponse,
+    GenerateReportRequest,
     InitSessionRequest,
     InitSessionResponse,
+    MessageResponse,
     SeedQuestion,
     TurnResponse,
 )
 from aura_interviewer.core.entities.models import (
+    EvaluationReport,
     InterviewMessage,
     InterviewSession,
     MessageRole,
@@ -327,3 +330,132 @@ class ProcessTurnHandler:
             assistant_reply=assistant_reply,
             is_finished=False,
         )
+
+
+_REPORT_SYSTEM_PROMPT = """Eres un evaluador técnico experto. Analiza la transcripción completa de una entrevista técnica
+y genera un reporte de evaluación estructurado en JSON.
+
+CRITERIOS DE EVALUACIÓN:
+- Profundidad técnica de las respuestas
+- Claridad y capacidad de comunicación
+- Relevancia de la experiencia mencionada
+- Capacidad de resolución de problemas
+
+Responde ÚNICAMENTE con un objeto JSON válido:
+{
+  "score": <número entero 0-100>,
+  "pros": "<fortalezas observadas, máx 3 puntos separados por punto y coma>",
+  "cons": "<áreas de mejora, máx 3 puntos separados por punto y coma>",
+  "verdict": "<recomendación final: Muy recomendado | Recomendado | Considerar | No recomendado>"
+}"""
+
+
+class GenerateReportHandler:
+    """
+    [US24 — Generación de Reporte de Evaluación]
+    01. Recupera historial completo de la sesión.
+    02. Envía toda la transcripción al LLM para análisis profundo.
+    03. Parsea el JSON con score 0-100, pros, cons y veredicto (AC24.1).
+    04. Persiste el reporte vinculado a la sesión (AC24.2).
+    """
+
+    def __init__(self, interview_repo: IInterviewRepository, llm_service: ILlmService) -> None:
+        self._repo = interview_repo
+        self._llm = llm_service
+
+    async def execute(self, req: GenerateReportRequest) -> EvaluationReportResponse:
+        session = await self._repo.get_session_by_id(req.session_id)
+        if not session:
+            raise NotFoundException(f"Sesión {req.session_id} no encontrada.")
+        if session.status != SessionStatus.COMPLETED:
+            raise ValidationException("Solo se puede generar reporte de sesiones completadas.")
+
+        messages_list = await self._repo.get_messages_by_session(req.session_id)
+
+        # Construir transcripción legible para el LLM
+        transcript_lines: list[str] = []
+        for msg in messages_list:
+            if msg.role == MessageRole.USER:
+                transcript_lines.append(f"CANDIDATO: {msg.content}")
+            elif msg.role == MessageRole.ASSISTANT:
+                transcript_lines.append(f"ENTREVISTADOR: {msg.content}")
+        transcript = "\n\n".join(transcript_lines)
+
+        raw = await self._llm.chat([
+            LlmMessage(role="system", content=_REPORT_SYSTEM_PROMPT),
+            LlmMessage(role="user", content=f"TRANSCRIPCIÓN DE LA ENTREVISTA:\n\n{transcript}"),
+        ])
+
+        parsed = _parse_report_response(raw)
+
+        report = EvaluationReport(
+            id=uuid4(),
+            session_id=req.session_id,
+            score=parsed["score"],
+            pros=parsed["pros"],
+            cons=parsed["cons"],
+            verdict=parsed["verdict"],
+            raw_json=raw,
+            generated_at=datetime.now(timezone.utc),
+        )
+        saved = await self._repo.save_report(report)
+        logger.info("report.generated", session_id=str(req.session_id), score=saved.score)
+
+        return EvaluationReportResponse(
+            id=saved.id,
+            session_id=saved.session_id,
+            score=saved.score,
+            pros=saved.pros,
+            cons=saved.cons,
+            verdict=saved.verdict,
+            generated_at=saved.generated_at.isoformat(),
+        )
+
+
+class GetTranscriptHandler:
+    """[US27 — Transcripción completa de la sesión]"""
+
+    def __init__(self, interview_repo: IInterviewRepository) -> None:
+        self._repo = interview_repo
+
+    async def execute(self, session_id: UUID) -> list[MessageResponse]:
+        session = await self._repo.get_session_by_id(session_id)
+        if not session:
+            raise NotFoundException(f"Sesión {session_id} no encontrada.")
+
+        messages_list = await self._repo.get_messages_by_session(session_id)
+        return [
+            MessageResponse(
+                id=m.id,
+                role=m.role.value,
+                content=m.content,
+                turn_number=m.turn_number,
+                created_at=m.created_at.isoformat(),
+            )
+            for m in messages_list
+            if m.role in (MessageRole.USER, MessageRole.ASSISTANT)
+        ]
+
+
+def _parse_report_response(raw: str) -> dict:
+    match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw, re.DOTALL)
+    json_str = match.group(1) if match else raw.strip()
+    brace = re.search(r"\{.*\}", json_str, re.DOTALL)
+    if brace:
+        json_str = brace.group(0)
+
+    try:
+        data = json.loads(json_str)
+    except json.JSONDecodeError as exc:
+        raise ValidationException("El LLM no retornó un JSON válido para el reporte.") from exc
+
+    for field in ("score", "pros", "cons", "verdict"):
+        if field not in data:
+            raise ValidationException(f"Campo requerido ausente en reporte: {field}")
+
+    score = int(data["score"])
+    if not 0 <= score <= 100:
+        raise ValidationException("El score debe estar entre 0 y 100.")
+
+    data["score"] = score
+    return data

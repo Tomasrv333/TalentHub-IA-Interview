@@ -24,15 +24,6 @@ export default function JobsTable({ jobs: initialJobs }: JobsTableProps) {
   const [jobs, setJobs] = useState(initialJobs)
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
-  const [copiedId, setCopiedId] = useState<string | null>(null)
-
-  function copyLink(job: JobItem) {
-    const url = `${window.location.origin}/apply/${job.id}`
-    navigator.clipboard.writeText(url).then(() => {
-      setCopiedId(job.id)
-      setTimeout(() => setCopiedId(null), 2000)
-    })
-  }
 
   function toggleStatus(job: JobItem) {
     const next = job.status === 'active' ? 'closed' : 'active'
@@ -91,16 +82,13 @@ export default function JobsTable({ jobs: initialJobs }: JobsTableProps) {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-2">
-                    {job.status === 'active' && (
-                      <button
-                        onClick={() => copyLink(job)}
-                        aria-label={`Copiar enlace público de ${job.title}`}
-                        title="Copiar enlace para candidatos"
-                        className="rounded px-2 py-1 text-xs font-medium text-green-600 hover:bg-green-50 transition-colors"
-                      >
-                        {copiedId === job.id ? '✓ Copiado' : '🔗 Enlace'}
-                      </button>
-                    )}
+                    <Link
+                      href={`/jobs/${job.id}/candidates`}
+                      aria-label={`Ver candidatos de ${job.title}`}
+                      className="rounded px-2 py-1 text-xs font-medium text-purple-600 hover:bg-purple-50 transition-colors"
+                    >
+                      Candidatos
+                    </Link>
                     {job.status !== 'closed' && (
                       <Link
                         href={`/jobs/${job.id}/edit`}

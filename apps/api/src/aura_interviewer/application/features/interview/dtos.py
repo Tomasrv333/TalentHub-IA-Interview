@@ -26,6 +26,30 @@ class InitSessionResponse(BaseModel):
     questions: list[SeedQuestion]
 
 
+class GenerateReportRequest(BaseModel):
+    session_id: UUID
+
+
+class EvaluationReportResponse(BaseModel):
+    """US24 — reporte completo de evaluación."""
+    id: UUID
+    session_id: UUID
+    score: int
+    pros: str
+    cons: str
+    verdict: str
+    generated_at: str
+
+
+class MessageResponse(BaseModel):
+    """US27 — un mensaje del historial de la entrevista."""
+    id: UUID
+    role: str
+    content: str
+    turn_number: int
+    created_at: str
+
+
 class TurnResponse(BaseModel):
     """Retornada tras procesar un turno de entrevista (US19)."""
     session_id: UUID
