@@ -34,7 +34,7 @@ class SupabaseRecruiterRepository(IRecruiterRepository):
                 .maybe_single()
                 .execute()
             )
-            if not res.data:
+            if res is None or not res.data:
                 return None
             return self._row_to_entity(res.data)
         except Exception as exc:

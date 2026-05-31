@@ -36,7 +36,7 @@ class SupabaseJobPostingRepository(IJobPostingRepository):
                 .maybe_single()
                 .execute()
             )
-            return self._row_to_entity(res.data) if res.data else None
+            return self._row_to_entity(res.data) if res and res.data else None
         except Exception as exc:
             logger.error("job_repo.get_by_id.error", id=str(job_id), error=str(exc))
             raise ExternalServiceException("Supabase DB", str(exc)) from exc
