@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from aura_interviewer.api.dependencies import (
     get_candidate_repository,
     get_interview_repository,
-    get_ollama_service,
+    get_llm_service,
     get_whisper_service,
 )
 from aura_interviewer.application.common.models import ApiResponse
@@ -43,7 +43,7 @@ async def init_session(
     req: InitSessionRequest,
     candidate_repo: Annotated[ICandidateRepository, Depends(get_candidate_repository)] = None,
     interview_repo: Annotated[IInterviewRepository, Depends(get_interview_repository)] = None,
-    llm: Annotated[ILlmService, Depends(get_ollama_service)] = None,
+    llm: Annotated[ILlmService, Depends(get_llm_service)] = None,
 ) -> ApiResponse[InitSessionResponse]:
     result = await InitSessionHandler(
         candidate_repo=candidate_repo,
@@ -64,7 +64,7 @@ async def process_turn(
     audio: Annotated[UploadFile, File(description="Audio del candidato (WAV/WebM)")],
     language: Annotated[str, Form(description="Idioma de la entrevista: 'es' o 'en'")] = "es",
     interview_repo: Annotated[IInterviewRepository, Depends(get_interview_repository)] = None,
-    llm: Annotated[ILlmService, Depends(get_ollama_service)] = None,
+    llm: Annotated[ILlmService, Depends(get_llm_service)] = None,
     stt: Annotated[ITranscriptionService, Depends(get_whisper_service)] = None,
 ) -> ApiResponse[TurnResponse]:
     content = await audio.read()

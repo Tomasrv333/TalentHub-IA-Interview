@@ -20,11 +20,19 @@ class Settings(BaseSettings):
     supabase_anon_key: str = Field(..., description="Anon/public key")
     supabase_jwt_secret: str = Field(default="", description="Obsoleto — la validación ahora usa supabase.auth.get_user()")
 
+    # LLM provider: "ollama" | "gemini"
+    llm_provider: str = "ollama"
+
     # Ollama
     ollama_endpoint: str = "http://localhost:11434"
     ollama_model: str = ""
-    ollama_timeout: int = 30
+    ollama_timeout: int = 120
     ollama_temperature: float = 0.7
+
+    # Gemini
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.0-flash"
+    gemini_timeout: int = 30
 
     # Whisper
     whisper_model_size: str = "base"

@@ -12,7 +12,7 @@ from aura_interviewer.api.app import create_app
 from aura_interviewer.api.dependencies import (
     get_candidate_repository,
     get_interview_repository,
-    get_ollama_service,
+    get_llm_service,
 )
 from aura_interviewer.core.entities.models import Candidate, InterviewSession, SessionStatus
 
@@ -52,7 +52,7 @@ def client():
 
     app.dependency_overrides[get_candidate_repository] = lambda: mock_candidate_repo
     app.dependency_overrides[get_interview_repository] = lambda: mock_interview_repo
-    app.dependency_overrides[get_ollama_service] = lambda: mock_llm
+    app.dependency_overrides[get_llm_service] = lambda: mock_llm
 
     with TestClient(app) as c:
         yield c
@@ -95,7 +95,7 @@ def test_init_session_llm_timeout_returns_502(client):
 
     app.dependency_overrides[get_candidate_repository] = lambda: mock_candidate_repo
     app.dependency_overrides[get_interview_repository] = lambda: mock_interview_repo
-    app.dependency_overrides[get_ollama_service] = lambda: mock_llm
+    app.dependency_overrides[get_llm_service] = lambda: mock_llm
 
     with TestClient(app) as c:
         response = c.post("/api/v1/interview/sessions", json={"candidate_id": str(CANDIDATE_ID)})
@@ -109,7 +109,7 @@ def test_init_session_missing_candidate_returns_404():
     mock_repo.get_by_id.return_value = None
     app.dependency_overrides[get_candidate_repository] = lambda: mock_repo
     app.dependency_overrides[get_interview_repository] = lambda: AsyncMock()
-    app.dependency_overrides[get_ollama_service] = lambda: AsyncMock()
+    app.dependency_overrides[get_llm_service] = lambda: AsyncMock()
 
     with TestClient(app) as c:
         response = c.post("/api/v1/interview/sessions", json={"candidate_id": str(uuid4())})
@@ -129,7 +129,7 @@ def test_init_session_empty_cv_returns_400():
     )
     app.dependency_overrides[get_candidate_repository] = lambda: mock_candidate_repo
     app.dependency_overrides[get_interview_repository] = lambda: mock_interview_repo
-    app.dependency_overrides[get_ollama_service] = lambda: AsyncMock()
+    app.dependency_overrides[get_llm_service] = lambda: AsyncMock()
 
     with TestClient(app) as c:
         response = c.post("/api/v1/interview/sessions", json={"candidate_id": str(CANDIDATE_ID)})
