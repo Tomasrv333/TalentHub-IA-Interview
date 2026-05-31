@@ -97,9 +97,12 @@ class InitSessionHandler:
         )
         logger.info("session.created", session_id=str(session.id), candidate_id=str(candidate.id))
 
-        # US12 — análisis con LLM
+        # US12 — análisis con LLM (truncar CV a 3000 chars para no saturar el contexto)
+        _MAX_CV_CHARS = 3000
+        cv_excerpt = cv_text[:_MAX_CV_CHARS] + ("..." if len(cv_text) > _MAX_CV_CHARS else "")
+
         user_prompt = (
-            f"CV DEL CANDIDATO:\n{cv_text}\n\n"
+            f"CV DEL CANDIDATO:\n{cv_excerpt}\n\n"
             f"NOMBRE DEL CANDIDATO: {candidate.full_name}\n\n"
             "Basándote en este CV, genera el JSON con las 3 preguntas técnicas."
         )
