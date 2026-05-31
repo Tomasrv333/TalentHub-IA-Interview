@@ -1,7 +1,8 @@
 """
-Admin Router (US29)
-01. GET  /admin/settings          Lista toda la configuración.
-02. PUT  /admin/settings/{key}    Actualiza un valor sin reiniciar (AC29.1).
+Admin Router (US29 + US30)
+01. GET  /admin/settings          Lista toda la configuración (US29).
+02. PUT  /admin/settings/{key}    Actualiza un valor sin reiniciar (US29 AC29.1).
+03. POST /admin/cleanup           Fuerza limpieza de sesiones huérfanas (US30).
 Requiere autenticación JWT.
 """
 
@@ -12,7 +13,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 
 from aura_interviewer.api.dependencies import get_current_user, get_supabase_client
+from aura_interviewer.infrastructure.background.cleanup_service import run_cleanup
 from aura_interviewer.application.common.models import ApiResponse
+from pydantic import BaseModel
+
+
+class CleanupResult(BaseModel):
+    deleted: int
 from aura_interviewer.application.features.auth.settings_handlers import (
     GetSettingsHandler,
     SettingItem,
@@ -58,3 +65,17 @@ async def update_setting(
 ) -> ApiResponse[SettingItem]:
     result = await UpdateSettingHandler(repo).execute(key, req)
     return ApiResponse.ok(result)
+
+
+@router.post(
+    "/cleanup",
+    response_model=ApiResponse[CleanupResult],
+    status_code=status.HTTP_200_OK,
+    summary="Fuerza la limpieza inmediata de sesiones huérfanas >24h (US30).",
+)
+async def trigger_cleanup(
+    _user: _User = None,
+    client=Depends(get_supabase_client),
+) -> ApiResponse[CleanupResult]:
+    deleted = await run_cleanup(client)
+    return ApiResponse.ok(CleanupResult(deleted=deleted))
