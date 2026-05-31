@@ -50,12 +50,12 @@ class GeminiService(ILlmService):
             payload["systemInstruction"] = {"parts": system_parts}
 
         url = f"{_BASE_URL}/{self._settings.gemini_model}:generateContent"
-        params = {"key": self._settings.gemini_api_key}
+        headers = {"X-goog-api-key": self._settings.gemini_api_key}
 
         logger.info("gemini.chat.start", model=self._settings.gemini_model, turns=len(contents))
 
         try:
-            response = await self._client.post(url, json=payload, params=params)
+            response = await self._client.post(url, json=payload, headers=headers)
             response.raise_for_status()
             data = response.json()
             text: str = data["candidates"][0]["content"]["parts"][0]["text"]
