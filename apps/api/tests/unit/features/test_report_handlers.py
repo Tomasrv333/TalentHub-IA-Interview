@@ -64,6 +64,7 @@ class TestGenerateReportHandler:
     async def test_generates_report_successfully(self):
         handler, repo, llm = self._make_handler()
         repo.get_session_by_id.return_value = _make_session()
+        repo.get_report_by_session.return_value = None  # no existe aún
         repo.get_messages_by_session.return_value = [
             _make_message(MessageRole.ASSISTANT, "¿Cuéntame sobre Python?"),
             _make_message(MessageRole.USER, "Tengo 5 años de experiencia"),
@@ -81,6 +82,23 @@ class TestGenerateReportHandler:
         assert result.score == 78
         assert result.verdict == "Recomendado"
         repo.save_report.assert_awaited_once()
+
+    async def test_returns_existing_report_without_calling_llm(self):
+        """Idempotencia — si ya existe el reporte no llama al LLM."""
+        handler, repo, llm = self._make_handler()
+        repo.get_session_by_id.return_value = _make_session()
+        existing = EvaluationReport(
+            id=uuid4(), session_id=SESSION_ID, score=90,
+            pros="Excelente", cons="Ninguna", verdict="Muy recomendado",
+            raw_json=VALID_REPORT_JSON, generated_at=_NOW,
+        )
+        repo.get_report_by_session.return_value = existing
+
+        result = await handler.execute(GenerateReportRequest(session_id=SESSION_ID))
+
+        assert result.score == 90
+        llm.chat.assert_not_awaited()
+        repo.save_report.assert_not_awaited()
 
     async def test_missing_session_raises_not_found(self):
         handler, repo, _ = self._make_handler()

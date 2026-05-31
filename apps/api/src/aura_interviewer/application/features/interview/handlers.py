@@ -370,6 +370,20 @@ class GenerateReportHandler:
         if session.status != SessionStatus.COMPLETED:
             raise ValidationException("Solo se puede generar reporte de sesiones completadas.")
 
+        # Idempotencia: si ya existe un reporte, lo retorna sin llamar al LLM
+        existing = await self._repo.get_report_by_session(req.session_id)
+        if existing:
+            logger.info("report.already_exists", session_id=str(req.session_id))
+            return EvaluationReportResponse(
+                id=existing.id,
+                session_id=existing.session_id,
+                score=existing.score,
+                pros=existing.pros,
+                cons=existing.cons,
+                verdict=existing.verdict,
+                generated_at=existing.generated_at.isoformat(),
+            )
+
         messages_list = await self._repo.get_messages_by_session(req.session_id)
 
         # Construir transcripción legible para el LLM
